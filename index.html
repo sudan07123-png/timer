@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0A0A0A">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <title>计时器</title>
+  <style>
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+    html { height:100%; }
+    body {
+      height:100%;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0A0A0A;
+      color: #fff;
+      display:flex; justify-content:center; align-items:center;
+      overflow:hidden;
+      user-select:none; -webkit-user-select:none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .app {
+      width:100%; max-width:420px; height:100vh; height:100dvh;
+      display:flex; flex-direction:column;
+      padding: 12px 24px 32px;
+      gap: 24px;
+      overflow-y:auto;
+    }
+
+    /* Status Bar */
+    .status-bar {
+      display:flex; justify-content:space-between; align-items:center;
+      padding: 8px 0 4px; flex-shrink:0;
+    }
+    .status-bar .time-text { font-size:15px; font-weight:600; color:#fff; }
+    .status-icons { display:flex; gap:6px; align-items:center; font-size:12px; color:#fff; }
+
+    /* Title */
+    .app-title { font-size:26px; font-weight:700; text-align:center; flex-shrink:0; }
+
+    /* Timer Ring */
+    .timer-ring-wrap {
+      position:relative; width:260px; height:260px; margin:0 auto; flex-shrink:0;
+    }
+    .timer-ring-wrap svg { width:100%; height:100%; transform:rotate(-90deg); }
+    .timer-ring-wrap .ring-track { fill:none; stroke:#1E2A33; stroke-width:10; }
+    .timer-ring-wrap .ring-progress { fill:none; stroke:#4A9FD8; stroke-width:10; stroke-linecap:round; transition:stroke-dashoffset 0.3s; }
+    .timer-display {
+      position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+      font-size:56px; font-weight:300; letter-spacing:4px; color:#fff;
+    }
+
+    /* Buttons Row */
+    .btn-row { display:flex; gap:16px; justify-content:center; flex-shrink:0; }
+    .btn {
+      width:140px; height:52px; border-radius:26px; border:none;
+      font-size:16px; font-weight:600; font-family:inherit;
+      display:flex; align-items:center; justify-content:center; gap:8px;
+      cursor:pointer; transition:opacity 0.15s; -webkit-tap-highlight-color:transparent;
+    }
+    .btn:active { opacity:0.7; }
+    .btn-start { background:#4A9FD8; color:#fff; }
+    .btn-pause { background:#E8A838; color:#fff; }
+    .btn-reset { background:#1E1E1E; color:#CCC; border:1px solid #333; font-weight:500; }
+
+    /* Section Labels */
+    .section-label { font-size:14px; font-weight:500; color:#888; text-align:center; }
+
+    /* Preset Grid */
+    .preset-grid {
+      display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; flex-shrink:0;
+    }
+    .preset-btn {
+      height:44px; border-radius:10px; border:none; cursor:pointer;
+      font-size:15px; font-weight:500; font-family:inherit; color:#CCC;
+      background:#1E1E1E; transition:all 0.15s;
+      display:flex; align-items:center; justify-content:center;
+      -webkit-tap-highlight-color:transparent;
+    }
+    .preset-btn:active { opacity:0.7; }
+    .preset-btn.active { background:#4A9FD8; color:#fff; font-weight:600; }
+
+    /* Custom Time Editor */
+    .custom-editor {
+      display:flex; flex-direction:column; align-items:center; gap:14px; flex-shrink:0;
+    }
+    .picker-row { display:flex; align-items:center; gap:12px; }
+    .picker-col { display:flex; flex-direction:column; align-items:center; gap:8px; }
+    .picker-btn {
+      width:48px; height:36px; border-radius:8px; border:none; cursor:pointer;
+      background:#1E1E1E; color:#CCC; font-size:11px; font-family:inherit;
+      display:flex; align-items:center; justify-content:center;
+      -webkit-tap-highlight-color:transparent;
+    }
+    .picker-btn:active { background:#333; }
+    .picker-value {
+      width:64px; height:56px; border-radius:10px; border:1px solid #333;
+      background:#141414; color:#fff; font-size:30px; font-weight:400;
+      display:flex; align-items:center; justify-content:center; font-family:inherit;
+    }
+    .picker-label { font-size:12px; font-weight:500; color:#888; }
+    .colon-sep { font-size:32px; font-weight:300; color:#666; }
+    .btn-save {
+      width:200px; height:44px; border-radius:22px; border:none; cursor:pointer;
+      background:#4A9FD8; color:#fff; font-size:14px; font-weight:600; font-family:inherit;
+      -webkit-tap-highlight-color:transparent; transition:opacity 0.15s;
+    }
+    .btn-save:active { opacity:0.7; }
+
+    /* Spacer for bottom */
+    .bottom-spacer { flex:1; min-height:20px; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Status Bar -->
+    <div class="status-bar">
+      <span class="time-text" id="statusTime">9:41</span>
+      <div class="status-icons">●●●&nbsp;◉&nbsp;▮▮▮</div>
+    </div>
+
+    <!-- Title -->
+    <div class="app-title">计时器</div>
+
+    <!-- Timer Ring -->
+    <div class="timer-ring-wrap">
+      <svg viewBox="0 0 260 260">
+        <circle class="ring-track" cx="130" cy="130" r="115"/>
+        <circle class="ring-progress" id="progressRing" cx="130" cy="130" r="115"
+          stroke-dasharray="722.6" stroke-dashoffset="0"/>
+      </svg>
+      <div class="timer-display" id="timerDisplay">03:00</div>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="btn-row">
+      <button class="btn btn-start" id="btnStart" onclick="toggleTimer()">
+        ▶&nbsp;开始
+      </button>
+      <button class="btn btn-reset" id="btnReset" onclick="resetTimer()">
+        ↺&nbsp;重置
+      </button>
+    </div>
+
+    <!-- Preset Section -->
+    <div class="section-label">预设时间</div>
+    <div class="preset-grid" id="presetGrid"></div>
+
+    <!-- Custom Time Editor -->
+    <div class="custom-editor">
+      <div class="section-label">自定义时长</div>
+      <div class="picker-row">
+        <div class="picker-col">
+          <button class="picker-btn" onclick="adjustCustom('min', 1)">▲</button>
+          <div class="picker-value" id="customMin">02</div>
+          <div class="picker-label">分</div>
+          <button class="picker-btn" onclick="adjustCustom('min', -1)">▼</button>
+        </div>
+        <span class="colon-sep">:</span>
+        <div class="picker-col">
+          <button class="picker-btn" onclick="adjustCustom('sec', 1)">▲</button>
+          <div class="picker-value" id="customSec">55</div>
+          <div class="picker-label">秒</div>
+          <button class="picker-btn" onclick="adjustCustom('sec', -1)">▼</button>
+        </div>
+      </div>
+      <button class="btn-save" onclick="saveCustom()">保存自定义时长</button>
+    </div>
+
+    <div class="bottom-spacer"></div>
+  </div>
+
+  <script>
+    // ── Constants ──
+    const RING_CIRCUMFERENCE = 2 * Math.PI * 115; // ~722.6
+
+    // ── State ──
+    let totalSeconds = 180;       // current selected total seconds
+    let remainingSeconds = 180;  // current countdown
+    let timerInterval = null;
+    let isRunning = false;
+    let isPaused = false;
+    let customMinutes = 2;
+    let customSeconds = 55;
+    let selectedPreset = 1;   // default: 3分 (index 1); null = custom active
+
+    const presetValues = [60, 180, 300, 600, 900, 1800, 3600];
+    const presetLabels = ['1分', '3分', '5分', '10分', '15分', '30分', '60分'];
+
+    // ── DOM refs ──
+    const timerDisplay = document.getElementById('timerDisplay');
+    const progressRing = document.getElementById('progressRing');
+    const btnStart = document.getElementById('btnStart');
+    const btnReset = document.getElementById('btnReset');
+    const presetGrid = document.getElementById('presetGrid');
+    const statusTime = document.getElementById('statusTime');
+
+    // ── Format time ──
+    function fmt(m, s) {
+      return String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
+    }
+
+    // ── Update display ──
+    function updateDisplay() {
+      const m = Math.floor(remainingSeconds / 60);
+      const s = remainingSeconds % 60;
+      timerDisplay.textContent = fmt(m, s);
+
+      const ratio = totalSeconds > 0 ? (totalSeconds - remainingSeconds) / totalSeconds : 0;
+      progressRing.style.strokeDashoffset = ratio * RING_CIRCUMFERENCE;
+    }
+
+    // ── Update button state ──
+    function updateButton() {
+      if (isRunning) {
+        btnStart.innerHTML = '⏸&nbsp;暂停';
+        btnStart.className = 'btn btn-pause';
+      } else if (isPaused) {
+        btnStart.innerHTML = '▶&nbsp;继续';
+        btnStart.className = 'btn btn-start';
+      } else {
+        btnStart.innerHTML = '▶&nbsp;开始';
+        btnStart.className = 'btn btn-start';
+      }
+    }
+
+    // ── Highlight preset ──
+    function highlightPreset() {
+      document.querySelectorAll('.preset-btn').forEach((b, i) => {
+        b.classList.toggle('active', selectedPreset === i);
+      });
+      // If no preset is selected, the "custom" row is effectively active
+    }
+
+    // ── Select preset ──
+    function selectPreset(index) {
+      selectedPreset = index;
+      totalSeconds = presetValues[index];
+      remainingSeconds = totalSeconds;
+      isRunning = false; isPaused = false;
+      clearInterval(timerInterval); timerInterval = null;
+      updateDisplay();
+      updateButton();
+      highlightPreset();
+      saveState();
+    }
+
+    // ── Build preset buttons ──
+    function buildPresets() {
+      presetGrid.innerHTML = '';
+      presetLabels.forEach((label, i) => {
+        const btn = document.createElement('button');
+        btn.className = 'preset-btn';
+        btn.textContent = label;
+        btn.addEventListener('click', () => selectPreset(i));
+        presetGrid.appendChild(btn);
+      });
+    }
+
+    // ── Toggle timer ──
+    function toggleTimer() {
+      if (isRunning) {
+        // Pause
+        isRunning = false; isPaused = true;
+        clearInterval(timerInterval); timerInterval = null;
+      } else {
+        // Start or resume
+        if (!isPaused && remainingSeconds <= 0) {
+          remainingSeconds = totalSeconds;
+          updateDisplay();
+        }
+        isRunning = true; isPaused = false;
+        timerInterval = setInterval(() => {
+          if (remainingSeconds > 0) {
+            remainingSeconds--;
+            updateDisplay();
+            if (remainingSeconds === 0) {
+              onTimerEnd();
+            }
+          }
+        }, 1000);
+      }
+      updateButton();
+    }
+
+    // ── Reset timer ──
+    function resetTimer() {
+      isRunning = false; isPaused = false;
+      clearInterval(timerInterval); timerInterval = null;
+      remainingSeconds = totalSeconds;
+      updateDisplay();
+      updateButton();
+    }
+
+    // ── Timer end ──
+    function onTimerEnd() {
+      isRunning = false; isPaused = false;
+      clearInterval(timerInterval); timerInterval = null;
+      updateButton();
+      // Visual pulse
+      timerDisplay.style.color = '#4A9FD8';
+      setTimeout(() => { timerDisplay.style.color = '#fff'; }, 300);
+      // Vibrate if supported
+      if (navigator.vibrate) {
+        navigator.vibrate([200, 100, 200, 100, 400]);
+      }
+      // Play beep
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.frequency.value = 880; osc.type = 'sine';
+        gain.gain.value = 0.3;
+        osc.start(); osc.stop(ctx.currentTime + 0.3);
+      } catch(e) {}
+      // Notification
+      if (Notification.permission === 'granted') {
+        new Notification('计时器', { body: '⏰ 时间到！', icon: 'icon-180.png' });
+      } else if (Notification.permission === 'default') {
+        Notification.requestPermission();
+      }
+      remainingSeconds = totalSeconds;
+      updateDisplay();
+    }
+
+    // ── Custom time adjustment ──
+    function adjustCustom(unit, delta) {
+      if (unit === 'min') {
+        customMinutes = Math.max(0, Math.min(99, customMinutes + delta));
+        document.getElementById('customMin').textContent = String(customMinutes).padStart(2,'0');
+      } else {
+        customSeconds = Math.max(0, Math.min(59, customSeconds + delta));
+        document.getElementById('customSec').textContent = String(customSeconds).padStart(2,'0');
+      }
+    }
+
+    // ── Save custom ──
+    function saveCustom() {
+      selectedPreset = null;
+      totalSeconds = customMinutes * 60 + customSeconds;
+      if (totalSeconds === 0) totalSeconds = 1; // minimum 1 second
+      remainingSeconds = totalSeconds;
+      isRunning = false; isPaused = false;
+      clearInterval(timerInterval); timerInterval = null;
+      updateDisplay();
+      updateButton();
+      highlightPreset();
+      saveState();
+      // Brief flash on save button
+      const saveBtn = document.querySelector('.btn-save');
+      saveBtn.textContent = '✓ 已保存';
+      saveBtn.style.background = '#3AB67A';
+      setTimeout(() => {
+        saveBtn.textContent = '保存自定义时长';
+        saveBtn.style.background = '#4A9FD8';
+      }, 800);
+    }
+
+    // ── Persistence ──
+    function saveState() {
+      localStorage.setItem('timer_totalSeconds', totalSeconds);
+      localStorage.setItem('timer_selectedPreset', selectedPreset);
+      localStorage.setItem('timer_customMin', customMinutes);
+      localStorage.setItem('timer_customSec', customSeconds);
+    }
+
+    function loadState() {
+      const saved = localStorage.getItem('timer_totalSeconds');
+      const savedPreset = localStorage.getItem('timer_selectedPreset');
+      const savedCustomMin = localStorage.getItem('timer_customMin');
+      const savedCustomSec = localStorage.getItem('timer_customSec');
+
+      if (saved !== null) {
+        totalSeconds = parseInt(saved);
+        remainingSeconds = totalSeconds;
+      }
+      if (savedPreset !== null) {
+        selectedPreset = savedPreset === 'null' ? null : parseInt(savedPreset);
+      }
+      if (savedCustomMin !== null) {
+        customMinutes = parseInt(savedCustomMin);
+        document.getElementById('customMin').textContent = String(customMinutes).padStart(2,'0');
+      }
+      if (savedCustomSec !== null) {
+        customSeconds = parseInt(savedCustomSec);
+        document.getElementById('customSec').textContent = String(customSeconds).padStart(2,'0');
+      }
+    }
+
+    // ── Status bar clock ──
+    function updateStatusTime() {
+      const now = new Date();
+      statusTime.textContent = now.getHours().toString().padStart(2,'0') + ':'
+        + now.getMinutes().toString().padStart(2,'0');
+    }
+
+    // ── Initialize ──
+    function init() {
+      buildPresets();
+      loadState();
+      // Check if loaded state matches a preset
+      if (selectedPreset !== null && (selectedPreset < 0 || selectedPreset >= presetValues.length)) {
+        selectedPreset = null;
+      }
+      if (selectedPreset === null) {
+        // Custom is active
+        customMinutes = Math.floor(totalSeconds / 60);
+        customSeconds = totalSeconds % 60;
+        document.getElementById('customMin').textContent = String(customMinutes).padStart(2,'0');
+        document.getElementById('customSec').textContent = String(customSeconds).padStart(2,'0');
+      }
+      updateDisplay();
+      updateButton();
+      highlightPreset();
+      updateStatusTime();
+      setInterval(updateStatusTime, 30000);
+    }
+
+    init();
+
+    // ── Register Service Worker ──
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+
+    // ── Request notification permission on first touch ──
+    document.addEventListener('click', function once() {
+      if (Notification.permission === 'default') {
+        Notification.requestPermission();
+      }
+    }, { once: true });
+  </script>
+</body>
+</html>
